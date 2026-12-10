@@ -538,8 +538,7 @@ jobs:
             [ -f "$f" ] && cp -v "$f" upload/
           done
           cp .config "upload/config-${DEVICE}.txt"
-          # SHA256 只覆盖本次编译的固件本体（.bin / .itb），不把 config/manifest/packages/说明文件算进去
-          ( cd upload && : > sha256sums.txt && for f in *.bin *.itb; do [ -f "$f" ] && sha256sum "$f" >> sha256sums.txt; done )
+          ( cd upload && sha256sum * > sha256sums.txt )
           ls -lh upload
           echo "date=${STAMP}" >> "$GITHUB_OUTPUT"
           echo "time_human=$(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')" >> "$GITHUB_OUTPUT"
@@ -622,8 +621,7 @@ jobs:
             echo "刷机有风险，务必确认机型匹配，并保留原厂固件备份；刷入后首次登录建议立刻修改密码。"
           } > upload/release-notes.md
 
-          # SHA256 只覆盖本次编译的固件本体（.bin / .itb），不把 config/manifest/packages/说明文件算进去
-          ( cd upload && : > sha256sums.txt && for f in *.bin *.itb; do [ -f "$f" ] && sha256sum "$f" >> sha256sums.txt; done )
+          ( cd upload && sha256sum * > sha256sums.txt )
           echo "--- 发布说明预览 ---"
           cat upload/release-notes.md
 
