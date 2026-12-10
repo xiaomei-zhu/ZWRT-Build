@@ -71,27 +71,27 @@ ZWRT-Build/
 
 ## 支持的机型
 
-上游 `target/linux/zte/image/` 目前定义了 **15 个机型**，**全部 15 台都已接入工作流**（都是勾选项），默认勾选前四台（SG350H / F7005TV3 / F7005MV3 / G7615），一次构建全出这四台；其余按需点开。
+本仓库**默认只编译两台机型：STAR SG350H 与 ZTE F7015TV3**。上游 `target/linux/zte/image/` 定义的其余机型也都已接入工作流（作为勾选项），需要时可手动点开，但默认不编。
 
 | 默认 | input | Profile | 机型 | 产物 |
 |:---:|---|---|---|---|
 | ✅ | `dev_star_sg350h` | `star_sg350h` | STAR SG350H<br>*兼容 SG351 / SG350 v1.1* | sysupgrade + itb |
-| ✅ | `dev_zte_f7005tv3` | `zte_f7005tv3` | ZTE ZXHN F7005TV3<br>*中国电信 10G-EPON 无 Wi-Fi，2026-12-09 新增* | sysupgrade + itb |
-| ✅ | `dev_zte_f7005mv3` | `zte_f7005mv3` | ZTE ZXHN F7005MV3 | sysupgrade + itb |
-| ✅ | `dev_zte_g7615` | `zte_g7615` | ZTE ZXHN G7615<br>*有线可用，Wi-Fi 暂关* | sysupgrade + itb |
+| ✅ | `dev_zte_f7015tv3` | `zte_f7015tv3` | ZTE ZXHN F7015TV3<br>*2026-12-05 新增* | sysupgrade + itb |
+| | `dev_zte_f7005tv3` | `zte_f7005tv3` | ZTE ZXHN F7005TV3<br>*中国电信 10G-EPON 无 Wi-Fi，2026-12-09 新增* | sysupgrade + itb |
+| | `dev_zte_f7005mv3` | `zte_f7005mv3` | ZTE ZXHN F7005MV3 | sysupgrade + itb |
+| | `dev_zte_g7615` | `zte_g7615` | ZTE ZXHN G7615<br>*有线可用，Wi-Fi 暂关* | sysupgrade + itb |
 | | `dev_zte_g7615av5` | `zte_g7615av5` | ZTE ZXHN G7615AV5<br>*测试，未实机验证* | sysupgrade + itb |
 | | `dev_cmdc_hx5-9salite` | `cmdc_hx5-9salite` | CMDC HX5-9saLite<br>*OEM F627 V6.0* | sysupgrade + itb |
 | | `dev_skyworth_sk-d840n` | `skyworth_sk-d840n` | Skyworth SK-D840N<br>*中国移动无 Wi-Fi ONU* | sysupgrade + itb |
 | | `dev_skyworth_sk-d849n-cu` | `skyworth_sk-d849n-cu` | Skyworth SK-D849N CU<br>*测试，未实机验证* | sysupgrade + itb |
 | | `dev_zte_f7015uv3b` | `zte_f7015uv3b` | ZTE ZXHN F7015UV3b<br>*测试，未实机验证* | sysupgrade + itb |
-| | `dev_zte_f7015tv3` | `zte_f7015tv3` | ZTE ZXHN F7015TV3<br>*2026-12-05 新增* | sysupgrade + itb |
 | | `dev_zte_f7615uv3b` | `zte_f7615uv3b` | ZTE ZXHN F7615UV3b<br>*测试，未实机验证* | sysupgrade + itb |
 | | `dev_zte_g7615v2` | `zte_g7615v2` | ZTE ZXHN G7615V2<br>*测试，未实机验证* | sysupgrade + itb |
 | | `dev_zte_g7715v5` | `zte_g7715v5` | ZTE ZXHN G7715V5<br>*2026-12-05 新增，Wi-Fi 7 · QCN9224* | **仅 itb，纯内存引导** |
 | | `dev_zte_zxslc-sr1010` | `zte_zxslc-sr1010` | ZTE ZXSLC SR1010 | sysupgrade + itb |
 | | `dev_zte_zxslc-sr1010-max` | `zte_zxslc-sr1010-max` | ZTE ZXSLC SR1010 Max | sysupgrade + itb |
 
-定时构建编 `star_sg350h` + `zte_f7005tv3` + `zte_f7005mv3` + `zte_g7615`，四台并行、一次出齐；面板前四台就是这四台。
+定时构建只编 `star_sg350h` + `zte_f7015tv3`，两台并行、一次出齐；面板默认勾选的也是这两台。
 
 > **G7615 已恢复 `sysupgrade.bin`，但当前是无 Wi-Fi 形态**：上游 2026-12-09 的 PR #139 不再清空该机型的 `IMAGES`，现在和 G7615V2 / G7615AV5 一样出 `sysupgrade.bin` + `initramfs.itb`，flash 到 flash 升级可用。同一个补丁把设备树里的 PCIe 控制器（`pcie0/1/2`、`msi0/1/2`、`woe`）全部设为 `disabled`，因为 ZX279132 冷启动时 PCIe 探测约有 **60% 概率挂死 AXI 总线**——所以这一版**有线口正常、Wi-Fi 起不来**，等上游后续 PCIe 冷启动补丁（`pcie-zx279133.c` 的 `PERST#`/DBI 时序）。
 >
@@ -113,7 +113,7 @@ ZWRT-Build/
 
 GitHub 的 Run workflow 面板是按 input 顺序竖排的一列，无法分组或折叠。所以这里的做法是：
 
-- 按「默认勾选 → 其他光猫 → 路由器 → 开关」排序，常用的永远在最上面
+- 按「默认勾选（SG350H / F7015TV3）→ 其他光猫 → 路由器 → 开关」排序，常用的永远在最上面
 - description 全部压到一行以内（`SG350H · 211M UBI` 这种），避免每个选项占三行
 - 产品名放 description，Profile 名放 README，面板里保持干净
 
@@ -127,14 +127,14 @@ Actions → 左侧 `Build Firmware` → `Run workflow`，按需勾选：
 
 | 参数 | 默认 | 说明 |
 |---|:---:|---|
-| `dev_*` | 前四台 | 要编哪些机型，可多选，并行上限 4 |
+| `dev_*` | SG350H + F7015TV3 | 要编哪些机型，可多选，并行上限 4 |
 | `release` | ✅ | 编完创建 Release；定时触发总是创建 |
 | `check_only` | ⬜ | 只验证配置不编译，约 10 分钟，用来验证包名 |
 | `upstream_ref` | `master` | 上游的 ref，可填分支 / 标签 / commit |
 
 只想验证配置时记得把 `release` 关掉，否则 `check_only` 会先把 `release` 挡掉——两者同时为真时 `check_only` 优先，不会误发。
 
-一个机型都不勾会直接 `::error::` 退出，不会偷偷回落到默认四台（回落只对定时触发生效）。
+一个机型都不勾会直接 `::error::` 退出，不会偷偷回落到默认两台（回落只对定时触发生效）。
 
 **定时**
 
