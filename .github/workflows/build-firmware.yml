@@ -545,6 +545,8 @@ jobs:
 
       - name: 生成发布说明
         if: ${{ !inputs.check_only }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           cd "$BUILD_DIR/repo"
@@ -580,6 +582,42 @@ jobs:
           # ---------- 4) 完整包清单（作为附件，方便核对） ----------
           grep '^CONFIG_PACKAGE_.*=y' .config | sed 's/^CONFIG_PACKAGE_//; s/=y$//' | sort > "upload/packages-${DEVICE}.txt"
 
+          # ---------- 4.5) 更新说明：对比上次同机型 Release 以来的源码 + 配置改动 ----------
+          # 基准 = 上次同机型 Release 的发布时间；找不到基准（首次发布）则取最近若干条
+          CHANGE_NOTES=""
+          LAST_TAG=""
+          SINCE=""
+          LAST_TAG=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+                      --jq "[.[] | select(.tag_name | startswith(\"${DEVICE}-\"))] | sort_by(.created_at) | last | .tag_name // empty" 2>/dev/null || true)
+          if [ -n "$LAST_TAG" ]; then
+            SINCE=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${LAST_TAG}" --jq '.created_at' 2>/dev/null || true)
+          fi
+
+          # 列出某仓库在 SINCE 之后（或最近）的提交，压成 markdown 行
+          # 参数: $1=仓库 slug  $2=ref  $3=since(可空)  $4=无基准时取几条
+          list_commits() {
+            local repo="$1" ref="$2" since="$3" fallback_n="$4" url out
+            if [ -n "$since" ]; then
+              url="repos/${repo}/commits?per_page=100&sha=${ref}&since=${since}"
+            else
+              url="repos/${repo}/commits?per_page=${fallback_n}&sha=${ref}"
+            fi
+            out=$(gh api "$url" \
+                    --jq '.[] | "- `" + .sha[0:7] + "` " + (.commit.message | split("\n")[0] | gsub("`"; ""))' 2>/dev/null || true)
+            [ -n "$out" ] && printf '%s' "$out" || printf '%s' "- （无新提交记录）"
+          }
+
+          SRC_CHANGES=$(list_commits "${UPSTREAM_REPO}" "${UPSTREAM_REF}" "$SINCE" 8)
+          CFG_CHANGES=$(list_commits "${GITHUB_REPOSITORY}" "main" "$SINCE" 8)
+
+          if [ -n "$SINCE" ]; then
+            CHANGE_NOTES=$(printf '> 对比基准：上次同机型 Release `%s`（%s）\n\n' "$LAST_TAG" "$SINCE")
+          else
+            CHANGE_NOTES='> 首次发布，暂无上次基准，以下列出最近提交。\n\n'
+          fi
+          CHANGE_NOTES="${CHANGE_NOTES}$(printf '**上游源码** `%s`：\n%s\n\n' "$UPSTREAM_REPO" "$SRC_CHANGES")"
+          CHANGE_NOTES="${CHANGE_NOTES}$(printf '**编译配置** `%s`：\n%s\n' "$GITHUB_REPOSITORY" "$CFG_CHANGES")"
+
           # ---------- 5) 写 Markdown ----------
           {
             echo "## ZWRT 固件 · ${DEVICE}"
@@ -594,6 +632,10 @@ jobs:
             echo "| 编译时间 | \`${{ steps.collect.outputs.time_human }}\` |"
             echo "| 源码 | \`${UPSTREAM_REPO}\` |"
             echo "| 触发方式 | ${{ github.event_name == 'schedule' && '定时自动编译' || '手动触发' }}（run #${GITHUB_RUN_NUMBER}） |"
+            echo
+            echo "### 本次更新"
+            echo
+            printf '%b\n' "$CHANGE_NOTES"
             echo
             echo "### 编入的插件"
             echo
