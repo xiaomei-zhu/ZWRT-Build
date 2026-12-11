@@ -138,29 +138,32 @@ Actions → 左侧 `Build Firmware` → `Run workflow`，按需勾选：
 
 **定时**
 
-默认每天两次，北京时间 **09:07** 和 **21:07**：
+默认每天一次，北京时间 **12:07**。触发后**先检查上游源码是否有更新**：
+
+- 上游 `fxfall/ZWRT@master` 的 commit 与上次成功编译记录的相同 → 跳过，不编译、不发 Release。
+- 有更新 → 拉取源码编译默认两台（`star_sg350h` + `zte_f7015tv3`），成功后把新 commit 记入仓库 Variable `BUILT_UPSTREAM_SHA`，作为下次对比基准。
+- 手动触发（`workflow_dispatch`）不受检查影响，永远按勾选编译。
 
 ```yaml
   schedule:
-    - cron: '7 21 * * *'
-      timezone: "Asia/Shanghai"
-    - cron: '7 9 * * *'
+    - cron: '7 12 * * *'
       timezone: "Asia/Shanghai"
 ```
 
 改间隔只动这个 block：
 
 ```yaml
-    - cron: '7 21 * * *'        # 每天 21:07（当前）
-    - cron: '7 21 */3 * *'      # 每 3 天 21:07
-    - cron: '7 21 * * 1'        # 每周一 21:07
+    - cron: '7 12 * * *'        # 每天 12:07（当前）
+    - cron: '7 12 */3 * *'      # 每 3 天 12:07
+    - cron: '7 12 * * 1'        # 每周一 12:07
 ```
 
-三个要点：
+几个要点：
 
 - `timezone` 填 IANA 时区名（`Asia/Shanghai`），cron 按该时区解释，**不用再自己换算 UTC**。如果哪天发现任务晚了 8 小时，先检查 `timezone`，别急着手动减 8。
 - 分钟故意写 `7` 而不是 `0`：整点是 `schedule` 最拥堵的时刻，容易被延迟几分钟甚至直接丢弃。
-- 写两条是为了容错：某一条被高负载丢弃时，另一条当天还有机会兜住。
+- 对比基准存在仓库 Variable `BUILT_UPSTREAM_SHA`（Settings → Secrets and variables → Actions → Variables），首次定时会编译一次并自动创建该变量。
+- 只检查**上游源码** commit；本仓库配置（plugins.conf / .config 等）改动不会自动触发，需要手动点一次 Run workflow。
 - `schedule` 只认默认分支上的 workflow 文件。
 
 ---

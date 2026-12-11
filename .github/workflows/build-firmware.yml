@@ -1,19 +1,17 @@
 name: Build Firmware
 
 on:
-  # 定时自动编译：每天两次（北京时间 09:07 / 21:07）
-  #   timezone 用 IANA 时区名，cron 按该时区解释（GitHub 已支持，不要再换算成 UTC）
-  #   分钟故意不写 0：整点是 schedule 最拥堵的时刻，容易被延迟甚至直接丢弃
-  #   写两条是为了容错：某一条被高负载丢弃时，另一条当天还有机会兜住
+  # 定时自动检查：每天北京时间 12:07 触发一次（先检查上游，有更新才编译）
+  #   - timezone 用 IANA 时区名，cron 按该时区解释（GitHub 2026-03 起已支持，不要再换算成 UTC）
+  #   - 分钟故意不写 0：整点是 schedule 最拥堵的时刻，容易被延迟甚至直接丢弃
+  #   - 触发后由 prepare 作业比对上次成功编译记录的 commit；上游无变化时整个 build/cleanup 跳过
   # 改间隔只动下面 schedule 块：
-  #   每天 21:07        '7 21 * * *'
-  #   每 3 天           '7 21 */3 * *'
-  #   每周一 21:07      '7 21 * * 1'
+  #   每天 12:07        '7 12 * * *'
+  #   每 3 天           '7 12 */3 * *'
+  #   每周一 12:07      '7 12 * * 1'
   # 定时跑时用的是下面「默认被选中」的两台机型（SG350H + F7015TV3）
   schedule:
-    - cron: '7 21 * * *'
-      timezone: "Asia/Shanghai"
-    - cron: '7 9 * * *'
+    - cron: '7 12 * * *'
       timezone: "Asia/Shanghai"
   workflow_dispatch:
     inputs:
@@ -112,11 +110,54 @@ jobs:
     outputs:
       devices: ${{ steps.pick.outputs.devices }}
       count: ${{ steps.pick.outputs.count }}
+      should_build: ${{ steps.upstream.outputs.should_build }}
+      sha: ${{ steps.upstream.outputs.sha }}
     steps:
+      - id: upstream
+        name: 检查上游源码是否有更新
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          UPSTREAM_REPO: fxfall/ZWRT
+          UPSTREAM_REF_NAME: ${{ inputs.upstream_ref || 'master' }}
+        run: |
+          set -euo pipefail
+          # 手动触发：永远编译，不检查更新
+          if [ "$EVENT" != "schedule" ]; then
+            echo "[i] 手动触发，跳过更新检查，直接编译"
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # 取上游 ref 的最新 commit（用 API，不 clone，秒级）
+          latest=$(gh api "repos/${UPSTREAM_REPO}/commits/${UPSTREAM_REF_NAME}" --jq '.sha' 2>/dev/null || true)
+          if [ -z "$latest" ]; then
+            echo "::warning::无法获取上游 ${UPSTREAM_REPO}@${UPSTREAM_REF_NAME} 的最新 commit，本次照常编译"
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "[i] 上游 ${UPSTREAM_REPO}@${UPSTREAM_REF_NAME} 最新 commit: ${latest}"
+
+          # 读上次成功编译记录的上游 commit（仓库 Variable，需 actions: write）
+          last=$(gh api "repos/${REPO}/actions/variables/BUILT_UPSTREAM_SHA" --jq '.value' 2>/dev/null || true)
+          echo "[i] 上次编译记录的上游 commit: ${last:-（无记录）}"
+
+          if [ "$latest" = "$last" ]; then
+            echo "[i] 上游无更新（与上次编译一致），本次跳过编译"
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "[i] 上游有更新，本次执行编译"
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          fi
+          # 供编译成功后回写，避免重复查
+          echo "sha=$latest" >> "$GITHUB_OUTPUT"
+
       - id: pick
         name: 汇总
         env:
           EVENT: ${{ github.event_name }}
+          SHOULD_BUILD: ${{ steps.upstream.outputs.should_build }}
           D1: ${{ inputs.dev_star_sg350h }}
           D2: ${{ inputs.dev_zte_f7005tv3 }}
           D3: ${{ inputs.dev_zte_f7005mv3 }}
@@ -150,6 +191,17 @@ jobs:
           [ "$D13" = "true" ] && list="$list zte_g7715v5"
           [ "$D14" = "true" ] && list="$list zte_zxslc-sr1010"
           [ "$D15" = "true" ] && list="$list zte_zxslc-sr1010-max"
+
+          # 定时触发且上游无更新 → 机型列表置空，后续 build/cleanup 整体跳过
+          if [ "$EVENT" = "schedule" ] && [ "$SHOULD_BUILD" = "false" ]; then
+            echo "[i] 上游无更新，本次定时检查结束，不编译"
+            list=""
+            json="[]"
+            cnt=0
+            echo "devices=$json" >> "$GITHUB_OUTPUT"
+            echo "count=$cnt" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
 
           # 回落只对定时触发生效：手动触发全不勾是「没想好」，不是「要默认机型」
           if [ -z "${list// /}" ]; then
@@ -675,6 +727,26 @@ jobs:
           path: /mnt/wrt/repo/upload/*
           if-no-files-found: error
           retention-days: 30
+
+      - name: 记录本次编译的上游 commit
+        # 只让一台机型写，避免并发竞争；仅定时触发时写（手动编译不推进基准）
+        if: ${{ github.event_name == 'schedule' && matrix.device == 'star_sg350h' && !inputs.check_only }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          set -euo pipefail
+          [ -n "$SHA" ] || { echo "::warning::没有上游 SHA，跳过记录"; exit 0; }
+          # Variable 不存在则创建，存在则更新
+          if gh api "repos/${REPO}/actions/variables/BUILT_UPSTREAM_SHA" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/${REPO}/actions/variables/BUILT_UPSTREAM_SHA" \
+              -f name=BUILT_UPSTREAM_SHA -f value="$SHA" >/dev/null
+          else
+            gh api -X POST "repos/${REPO}/actions/variables" \
+              -f name=BUILT_UPSTREAM_SHA -f value="$SHA" >/dev/null
+          fi
+          echo "[OK] 已记录上游 commit: $SHA"
 
       - name: 创建 Release
         # 手动勾了 release，或者本次是定时触发，都发 Release
