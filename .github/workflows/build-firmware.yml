@@ -143,11 +143,17 @@ jobs:
           last=$(gh api "repos/${REPO}/actions/variables/BUILT_UPSTREAM_SHA" --jq '.value' 2>/dev/null || true)
           echo "[i] 上次编译记录的上游 commit: ${last:-（无记录）}"
 
-          if [ "$latest" = "$last" ]; then
+          # 防护：last 为空（首次编译/变量丢失）或两者不等 → 都要编译；
+          # 只有两者都非空且完全相等才跳过，避免 API 抖动导致误跳过。
+          if [ -n "$latest" ] && [ -n "$last" ] && [ "$latest" = "$last" ]; then
             echo "[i] 上游无更新（与上次编译一致），本次跳过编译"
             echo "should_build=false" >> "$GITHUB_OUTPUT"
           else
-            echo "[i] 上游有更新，本次执行编译"
+            if [ -z "$last" ]; then
+              echo "[i] 无历史记录（首次编译或变量丢失），执行编译"
+            else
+              echo "[i] 上游有更新，本次执行编译"
+            fi
             echo "should_build=true" >> "$GITHUB_OUTPUT"
           fi
           # 供编译成功后回写，避免重复查
