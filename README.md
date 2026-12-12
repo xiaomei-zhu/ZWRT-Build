@@ -228,7 +228,7 @@ immortalwrt-<版本号>-<时间戳>-zte-zx279133-star_sg350h-initramfs.itb
 插件清单以 `plugins.conf` 为准，这里只列大类：
 
 - **ZTE 光猫（机型默认）**：`luci-app-zte-pon`、`luci-app-zte-sqm`、`npu-qos`、`sqm-npu-policy`（NPU 硬件整形，Smart SQM v4，含 USB WAN 自动选择与热插拔）、`zte-pon-tools`、`zte-core`
-- **IPTV**：`luci-app-zte-iptv` + `zte-iptv-omcproxy` + `zte-iptv-msd`（来自 `plugins.conf`，非机型默认）
+- **IPTV**：`luci-app-zte-iptv` + `zte-iptv-omcproxy` + `zte-iptv-msd`（来自 `plugins.conf`，非机型默认）；`rtp2httpd` + `luci-app-rtp2httpd`（组播/RTSP 转 HTTP，FCC 秒切，内置 Web 播放器，默认监听 5140）
 - **内网穿透**：EasyTier
 - **网关**：Lumen（纯 C 轻量网关，Lucky 的替代实现）
 - **工具**：ttyd（Web 终端）
