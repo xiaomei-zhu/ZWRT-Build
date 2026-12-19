@@ -71,7 +71,7 @@ ZWRT-Build/
 
 ## 支持的机型
 
-上游 `target/linux/zte/image/` 目前定义了 **15 个机型**，**全部 15 台都已接入工作流**（都是勾选项），默认勾选前四台（SG350H / F7005TV3 / F7005MV3 / G7615），一次构建全出这四台；其余按需点开。
+上游 `target/linux/zte/image/` 目前定义了 **16 个机型**，**全部 16 台都已接入工作流**（都是勾选项），默认勾选前四台（SG350H / F7005TV3 / F7005MV3 / G7615），一次构建全出这四台；其余按需点开。
 
 | 默认 | input | Profile | 机型 | 产物 |
 |:---:|---|---|---|---|
@@ -88,6 +88,7 @@ ZWRT-Build/
 | | `dev_zte_f7615uv3b` | `zte_f7615uv3b` | ZTE ZXHN F7615UV3b<br>*测试，未实机验证* | sysupgrade + itb |
 | | `dev_zte_g7615v2` | `zte_g7615v2` | ZTE ZXHN G7615V2<br>*测试，未实机验证* | sysupgrade + itb |
 | | `dev_zte_g7715v5` | `zte_g7715v5` | ZTE ZXHN G7715V5<br>*2026-12-05 新增，Wi-Fi 7 · QCN9224* | **仅 itb，纯内存引导** |
+| | `dev_zte_hx5_fm1pro` | `zte_hx5_fm1pro` | ZTE ZXHN HX5-FM1Pro<br>*中国移动 FTTR 主网关，ZX279132，G7615 V1 硬件家族* | sysupgrade + itb |
 | | `dev_zte_zxslc-sr1010` | `zte_zxslc-sr1010` | ZTE ZXSLC SR1010 | sysupgrade + itb |
 | | `dev_zte_zxslc-sr1010-max` | `zte_zxslc-sr1010-max` | ZTE ZXSLC SR1010 Max | sysupgrade + itb |
 
@@ -104,8 +105,8 @@ ZWRT-Build/
 上游加了新机型时，在 `build-firmware.yml` 里改三处，缺一处就会“勾了不生效”：
 
 1. `workflow_dispatch.inputs` 下加一个布尔项，例如 `dev_zte_xxx`
-2. `prepare` 步骤的 `env:` 里加 `D16: ${{ inputs.dev_zte_xxx }}`（当前 D1~D15 已被占用）
-3. `prepare` 的 `run:` 里加 `[ "$D16" = "true" ] && list="$list zte_xxx"`
+2. `prepare` 步骤的 `env:` 里加 `D17: ${{ inputs.dev_zte_xxx }}`（当前 D1~D16 已被占用）
+3. `prepare` 的 `run:` 里加 `[ "$D17" = "true" ] && list="$list zte_xxx"`
 
 `list` 里写的是 **Target Profile 名**，必须与 `target/linux/zte/image/**/*.mk` 中 `define Device/<名字>` 完全一致。写错不会静默出错，「写入基础配置」那步会用 `grep` 校验并在 2 分钟内报 `机型未生效`。
 

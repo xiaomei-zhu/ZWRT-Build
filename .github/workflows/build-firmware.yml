@@ -71,6 +71,10 @@ on:
         description: 'G7715V5 · 仅 itb'
         type: boolean
         default: false
+      dev_zte_hx5_fm1pro:
+        description: 'HX5-FM1Pro · FTTR主网关'
+        type: boolean
+        default: false
       # ---------- 路由器 ----------
       dev_zte_zxslc-sr1010:
         description: 'SR1010'
@@ -132,6 +136,7 @@ jobs:
           D13: ${{ inputs.dev_zte_g7715v5 }}
           D14: ${{ inputs.dev_zte_zxslc-sr1010 }}
           D15: ${{ inputs.dev_zte_zxslc-sr1010-max }}
+          D16: ${{ inputs.dev_zte_hx5_fm1pro }}
         run: |
           set -euo pipefail
           list=""
@@ -150,6 +155,7 @@ jobs:
           [ "$D13" = "true" ] && list="$list zte_g7715v5"
           [ "$D14" = "true" ] && list="$list zte_zxslc-sr1010"
           [ "$D15" = "true" ] && list="$list zte_zxslc-sr1010-max"
+          [ "$D16" = "true" ] && list="$list zte_hx5_fm1pro"
 
           # 回落只对定时触发生效：手动触发全不勾是「没想好」，不是「要默认四台」
           if [ -z "${list// /}" ]; then
