@@ -363,16 +363,31 @@ jobs:
         run: |
           set -euo pipefail
           cd "$BUILD_DIR/repo"
-          cat > .config <<EOF
-          CONFIG_TARGET_zte=y
-          CONFIG_TARGET_zte_zx279133=y
-          CONFIG_TARGET_zte_zx279133_DEVICE_${DEVICE}=y
-          CONFIG_LUCI_LANG_zh_Hans=y
-          EOF
+          # 上游 zte target 有 zx279133 / zx279132 两个 subtarget，机型归属不同；
+          # 逐个试 defconfig，由上游 Makefile 自己决定该机型属于哪个 subtarget。
+          subtargets=$(sed -n 's/^SUBTARGETS[[:space:]]*:=[[:space:]]*//p' target/linux/zte/Makefile | head -n1)
+          [ -n "$subtargets" ] || { echo "::error::无法从上游读取 SUBTARGETS"; exit 1; }
+          SUBTARGET=""
+          for st in $subtargets; do
+            printf 'CONFIG_TARGET_zte=y\nCONFIG_TARGET_zte_%s=y\nCONFIG_TARGET_zte_%s_DEVICE_%s=y\nCONFIG_LUCI_LANG_zh_Hans=y\n' \
+              "$st" "$st" "$DEVICE" > .config
+            make defconfig >/dev/null 2>&1 || true
+            if grep -q "^CONFIG_TARGET_zte_${st}_DEVICE_${DEVICE}=y" .config; then
+              SUBTARGET="$st"
+              break
+            fi
+          done
+          if [ -z "$SUBTARGET" ]; then
+            echo "::error::机型 ${DEVICE} 在上游 ${UPSTREAM_REPO}@${UPSTREAM_REF} 的 ${subtargets} 中均未生效：名称拼错或当前源码还没有这个机型"
+            exit 1
+          fi
+          printf 'CONFIG_TARGET_zte=y\nCONFIG_TARGET_zte_%s=y\nCONFIG_TARGET_zte_%s_DEVICE_%s=y\nCONFIG_LUCI_LANG_zh_Hans=y\n' \
+            "$SUBTARGET" "$SUBTARGET" "$DEVICE" > .config
           make defconfig
-          grep -q "^CONFIG_TARGET_zte_zx279133_DEVICE_${DEVICE}=y" .config \
-            || { echo "::error::机型 ${DEVICE} 未生效：名称拼错，或当前源码还没有这个机型（先 Sync fork）"; exit 1; }
-          echo "[OK] 机型: ${DEVICE}，默认包 $(grep -c '^CONFIG_PACKAGE_.*=y' .config) 个"
+          grep -q "^CONFIG_TARGET_zte_${SUBTARGET}_DEVICE_${DEVICE}=y" .config \
+            || { echo "::error::机型 ${DEVICE} 在 ${SUBTARGET} 下未生效"; exit 1; }
+          echo "SUBTARGET=${SUBTARGET}" >> "$GITHUB_ENV"
+          echo "[OK] 机型: ${DEVICE} (${SUBTARGET})，默认包 $(grep -c '^CONFIG_PACKAGE_.*=y' .config) 个"
 
       - name: 应用插件清单
         run: |
@@ -505,7 +520,7 @@ jobs:
           cd "$BUILD_DIR/repo"
           echo "=== df -h ==="; df -h / /mnt || true
           echo "=== du ==="; du -sh build_dir dl staging_dir bin 2>/dev/null || true
-          echo "=== 产物 ==="; find bin/targets/zte/zx279133 -maxdepth 1 -type f -printf '%s\t%p\n' 2>/dev/null | sort -n || true
+          echo "=== 产物 ==="; find bin/targets/zte/${SUBTARGET} -maxdepth 1 -type f -printf '%s\t%p\n' 2>/dev/null | sort -n || true
 
       - name: 收集产物
         if: ${{ !inputs.check_only }}
@@ -518,7 +533,7 @@ jobs:
 
           mkdir -p upload
           shopt -s nullglob
-          files=(bin/targets/zte/zx279133/*.bin bin/targets/zte/zx279133/*.itb)
+          files=(bin/targets/zte/${SUBTARGET}/*.bin bin/targets/zte/${SUBTARGET}/*.itb)
           if [ ${#files[@]} -eq 0 ]; then
             echo "::error::未找到固件产物，编译可能未真正完成"; exit 1
           fi
@@ -537,7 +552,7 @@ jobs:
             esac
           done
 
-          for f in bin/targets/zte/zx279133/*.manifest bin/targets/zte/zx279133/*.sha256sums; do
+          for f in bin/targets/zte/${SUBTARGET}/*.manifest bin/targets/zte/${SUBTARGET}/*.sha256sums; do
             [ -f "$f" ] && cp -v "$f" upload/
           done
           cp .config "upload/config-${DEVICE}.txt"
@@ -662,7 +677,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       KEEP_ART: '3'
       KEEP_REL: '3'
-      # dl 只是加速用，留最近 1 份即可；每份 1~2G，留多了会顶到 10G 仓库缓存上限
+      # dl 只是加速用，留最近 1 份即可；每份 1~2G，留多了会顶到 10G 的仓库缓存上限
       KEEP_CACHE: '1'
       DEVICES: ${{ needs.prepare.outputs.devices }}
     steps:
